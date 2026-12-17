@@ -1,5 +1,5 @@
 <!-- Page: https://thegrumpygamedev.itch.io/dance-princess-gwendolyn (The Pacifist Jam (Honest Jam IV) entry, July 2022). Pasted in by hand (or through Chrome at the user's word); nothing here is published by the repo.
-DRAFT page copy for the December 18, 2026 ship (Coxswain 55), written December 17, 2026; needs the user's approval.
+Page copy for the December 18, 2026 ship (Coxswain 55), approved by the user December 17, 2026 ("Approve, push, Pages").
 
 Page settings on ship day:
 - Kind of project: HTML; the html upload ticked "This file will be played in the browser"; embed "Click to launch in fullscreen" (maximized); mobile friendly.

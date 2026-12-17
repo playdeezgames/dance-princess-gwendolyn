@@ -1,6 +1,6 @@
 # Dance Princess Gwendolyn, in yer browser
 
-*DRAFT for December 18, 2026 (not for the post: this line). Post type: Major update. Needs the user's approval; posting it still needs the user's yes on the day.*
+*Draft for December 18, 2026 (not for the post: this line). Post type: Major update. Approved by the user December 17, 2026 ("Approve, push, Pages"); posting it still needs the user's yes on the day.*
 
 Dance Princess Gwendolyn was my Pacifist Jam game from July 2022: a world with no violence, where every dispute is settled with a dance off, and Gwendolyn works her way through rivals of six dance styles and their champions to take the Dance Queen's Diamond Tiara. It was a VB.NET console program, a download for Windows and Linux. It now runs in the browser.
 
