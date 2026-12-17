@@ -212,9 +212,6 @@ stat_maximum :: proc(c: ^Character, s: Stat) -> i64 {
 		return c.stats[.Enthusiasm]
 	case .Ballet_Uses ..= .Tap_Dancing_Uses:
 		return c.stats[Stat(int(s) - int(Stat.Ballet_Uses) + int(Stat.Ballet_Max_Uses))]
-	case .Bollywood_Skill:
-		// BollywoodSkillDescriptor.vb caps the skill at its maximum uses (QUIRKS.md).
-		return c.stats[.Bollywood_Max_Uses]
 	}
 	return max(i64)
 }
@@ -415,8 +412,8 @@ has_equipment :: proc(c: ^Character) -> bool {
 	return false
 }
 
-// Character.Equip: the item leaves the inventory and takes its slot. Whatever was in the slot
-// before loses its place and is gone (the original's REPLACE; QUIRKS.md).
+// Character.Equip: the item leaves the inventory and takes its slot; whatever was in the slot
+// goes back to the inventory.
 equip :: proc(g: ^Game, who: int, item: int) {
 	if item < 0 {
 		return
@@ -426,8 +423,9 @@ equip :: proc(g: ^Game, who: int, item: int) {
 		return
 	}
 	c := &g.characters[who]
+	// The original's store replaced the slot's row and lost the old piece (fixed December 17, 2026, QUIRKS.md).
 	if old := c.equip[slot]; old != 0 && old - 1 != item {
-		g.items[old - 1].alive = false
+		add_to_inventory(g, old - 1, .Character, who)
 	}
 	c.equip[slot] = item + 1
 	g.items[item].owner = .Equipped

@@ -281,20 +281,18 @@ stats_clamp_like_the_original :: proc(t: ^testing.T) {
 }
 
 @(test)
-bollywood_training_caps_at_its_uses :: proc(t: ^testing.T) {
-	// QUIRKS.md: BollywoodSkillDescriptor's maximum is the Bollywood maximum uses.
+bollywood_trains_like_the_other_styles :: proc(t: ^testing.T) {
+	// The original capped Bollywood at its maximum uses; fixed December 17, 2026 (QUIRKS.md).
 	a := started(5)
 	p := player(&a.game)
-	p.stats[.Bollywood_Skill] = 12
-	p.stats[.Bollywood_Max_Uses] = 2
 	p.stats[.Sparkle] = 1000
-	train_style_skill(p, .Bollywood)
-	testing.expect_value(t, p.stats[.Bollywood_Skill], 4) // min(13, 2) raised to the minimum of 4
-	testing.expect_value(t, p.stats[.Sparkle], 1000 - 24)
-	p.stats[.Ballet_Skill] = 12
-	p.stats[.Ballet_Max_Uses] = 2
-	train_style_skill(p, .Ballet)
-	testing.expect_value(t, p.stats[.Ballet_Skill], 13)
+	for s in ALL_STYLES {
+		p.stats[style_skill(s)] = 12
+		p.stats[style_max_uses(s)] = 2
+		train_style_skill(p, s)
+		testing.expect_value(t, p.stats[style_skill(s)], 13)
+	}
+	testing.expect_value(t, p.stats[.Sparkle], 1000 - 6 * 24)
 	train_style_use(p, .Ballet)
 	testing.expect_value(t, p.stats[.Ballet_Max_Uses], 3)
 }
@@ -363,8 +361,8 @@ shopping_and_gear :: proc(t: ^testing.T) {
 }
 
 @(test)
-equipping_over_gear_loses_the_old_piece :: proc(t: ^testing.T) {
-	// QUIRKS.md: the original's REPLACE drops the outfit that was on.
+equipping_over_gear_keeps_the_old_piece :: proc(t: ^testing.T) {
+	// The original's REPLACE dropped the outfit that was on; fixed December 17, 2026 (QUIRKS.md).
 	a := started(9)
 	g := &a.game
 	p := player(g)
@@ -376,8 +374,16 @@ equipping_over_gear_loses_the_old_piece :: proc(t: ^testing.T) {
 	equip(g, g.player, items[0])
 	equip(g, g.player, items[1])
 	testing.expect_value(t, g.items[p.equip[.Outfit] - 1].type, Item_Type.Hoodie)
-	testing.expect(t, !g.items[items[0]].alive)
-	testing.expect(t, !has_inventory(g, .Character, g.player))
+	testing.expect(t, g.items[items[0]].alive)
+	n := inventory_items(g, .Character, g.player, items[:])
+	testing.expect_value(t, n, 1)
+	testing.expect_value(t, g.items[items[0]].type, Item_Type.Leotard)
+	// Swap back: the hoodie returns too, and nothing is lost.
+	equip(g, g.player, items[0])
+	n = inventory_items(g, .Character, g.player, items[:])
+	testing.expect_value(t, n, 1)
+	testing.expect_value(t, g.items[items[0]].type, Item_Type.Hoodie)
+	testing.expect_value(t, g.items[p.equip[.Outfit] - 1].type, Item_Type.Leotard)
 }
 
 @(test)
