@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Dance Princess Gwendolyn</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0b12; color: #777; overflow: hidden; font: 11px/1.4 sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas {
+    --cols: 53;
+    --rows: 30;
+    flex: 0 0 auto;
+    width: min(100vw, calc((100vh - var(--footer, 5em)) * var(--cols) * 6 / (var(--rows) * 8)));
+    aspect-ratio: calc(var(--cols) * 6) / calc(var(--rows) * 8);
+    image-rendering: pixelated;
+    touch-action: none;
+    outline: none;
+  }
+  footer { flex: 0 0 auto; margin: 4px 16px 6px; text-align: center; max-width: 90vw; }
+  footer a { color: #aaa; }
+</style>
+</head>
+<body>
+<canvas id="screen" tabindex="0"></canvas>
+<footer id="footer">
+  Dance Princess Gwendolyn by TheGrumpyGameDev (VB.NET, July 2022, for The Pacifist Jam). Ported to Odin and WebAssembly in December 2026 by an AI agent (Claude Code) at the author's direction.
+  Font: DINOBYTE by mby, CC BY 4.0, unmodified.<span class="ll-only" hidden> Feedback by LootLocker.</span>
+  <a href="#" id="sound">Sound: on</a> ·
+  <span class="ll-only" hidden><a href="#" id="feedback-link">Send feedback</a> · </span><a href="https://thegrumpygamedev.itch.io/">itch.io</a> · <a href="https://playdeezgames.github.io/oeuvre-of-splorr/">more games</a>
+</footer>
+<input id="keys" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+       style="position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0">
+<script src="odin.js?v=05db81886d"></script>
+<script src="lootlocker.js?v=05db81886d"></script>
+<script>
+// Feedback (the shared SPLORR!! LootLocker shim's form, splorr/Tech/LootLocker.md in the vault). There is
+// no LootLocker game for Dance Princess Gwendolyn yet (that is the author's call), so LL_KEY is empty and
+// the link stays hidden.
+const LL_DOMAIN = "";
+const LL_KEY = "";
+const feedback = LL_KEY ? LootLocker({
+  domain: LL_DOMAIN,
+  key: LL_KEY,
+  version: "1.1.0",
+  idKey: "dpg:ll-player",
+}).feedbackDialog({ game: "Dance Princess Gwendolyn" }) : null;
+if (feedback) {
+  document.querySelectorAll(".ll-only").forEach((el) => { el.hidden = false; });
+  document.getElementById("feedback-link").addEventListener("click", (e) => { e.preventDefault(); feedback.open(); });
+}
+</script>
+<script>
+(function () {
+  "use strict";
+  const LAYOUTS = { landscape: { cols: 53, rows: 30 }, portrait: { cols: 36, rows: 54 } };
+  const CW = 6, CH = 8;
+  let COLS = LAYOUTS.landscape.cols, ROWS = LAYOUTS.landscape.rows;
+  const BACKGROUND = "#0b0b12";
+  const SAVE_PREFIX = "dpg:save:";
+  const SOUND_KEY = "dpg:sound";
+  // Index = Ink in screen.odin: default, white, yellow, green, red, gray, aqua, magenta, pink, olive.
+  const PALETTE = ["#c8c8c8", "#ffffff", "#ffd75f", "#5fd75f", "#ff5f5f", "#808080", "#5fd7d7", "#d75fd7", "#ffafaf", "#afaf00"];
+
+  const canvas = document.getElementById("screen");
+  const ctx = canvas.getContext("2d");
+  const memory = new odin.WasmMemoryInterface();
+
+  // Wide windows get the 53 by 30 grid; tall ones (a phone held upright) get 36 by 54.
+  const footer = document.getElementById("footer");
+  function applyLayout(force) {
+    document.documentElement.style.setProperty("--footer", (footer.offsetHeight + 12) + "px");
+    const portrait = window.innerHeight - footer.offsetHeight > window.innerWidth * 1.1;
+    const l = portrait ? LAYOUTS.portrait : LAYOUTS.landscape;
+    if (!force && l.cols === COLS && l.rows === ROWS) return;
+    COLS = l.cols; ROWS = l.rows;
+    canvas.width = COLS * CW;
+    canvas.height = ROWS * CH;
+    ctx.imageSmoothingEnabled = false;
+    canvas.style.setProperty("--cols", COLS);
+    canvas.style.setProperty("--rows", ROWS);
+    if (memory.exports && memory.exports.set_layout) memory.exports.set_layout(portrait);
+  }
+  window.addEventListener("resize", () => applyLayout(false));
+  applyLayout(true);
+
+  let sheets = null; // one tinted copy of the font sheet per palette entry, plus the background tint
+
+  function tint(img, color) {
+    const c = document.createElement("canvas");
+    c.width = img.width; c.height = img.height;
+    const x = c.getContext("2d");
+    x.drawImage(img, 0, 0);
+    x.globalCompositeOperation = "source-in";
+    x.fillStyle = color;
+    x.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+
+  function present(ptr, cols, rows, stride) {
+    if (!sheets) return;
+    if (cols !== COLS || rows !== ROWS) { applyLayout(true); return; }
+    const cells = new Uint8Array(memory.memory.buffer, ptr, stride * rows * 2);
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = (r * stride + c) * 2;
+        const ch = cells[i], attr = cells[i + 1];
+        const ink = attr & 15;
+        const dx = c * CW, dy = r * CH;
+        let sheet = sheets[ink] || sheets[0];
+        if (attr & 0x80) {
+          ctx.fillStyle = PALETTE[ink] || PALETTE[0];
+          ctx.fillRect(dx, dy, CW, CH);
+          sheet = sheets[PALETTE.length];
+        }
+        if (ch !== 0 && ch !== 32) {
+          ctx.drawImage(sheet, (ch % 16) * CW, Math.floor(ch / 16) * CH, CW, CH, dx, dy, CW, CH);
+        }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ sound
+  // The original played these with Console.Beep (PlayStatement.vb): L sets the note length in ms,
+  // R rests, anything else is a note. Here a soft square wave plays them, one tune after another.
+  const TUNES = [
+    "",                                                        // None
+    "L500;C4;E4;G4;C5;G4;E4;C4",                               // Title
+    "L500;B4",                                                 // Player_Success
+    "L500;G4",                                                 // Rival_Success
+    "L500;F#2",                                                // Tie
+    "L250;D4;F#4;A4;L500;D5;L250;A4;L1000;D5",                 // Recovery
+    "L500;C4;L250;G3;G3;L500;G#3;G3;R500;B3;C4",               // Player_Defeat
+    "L250;C4;C4;C4;L500;G4",                                   // Rival_Defeat
+    "L250;A4;A4;A4;A4;L500;F#4;L250;A4;B4;A4;G#4;L500;A4;F#4", // Win
+  ];
+  const NOTE_INDEX = { C: 0, "C#": 1, D: 2, "D#": 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, "A#": 10, B: 11 };
+  function noteHz(n) {
+    const m = /^([A-G]#?)(\d)$/.exec(n);
+    if (!m) return 0;
+    const midi = 12 * (Number(m[2]) + 1) + NOTE_INDEX[m[1]];
+    return Math.round(440 * Math.pow(2, (midi - 69) / 12)); // the original's table is these, rounded
+  }
+  let soundOn = true;
+  try { soundOn = localStorage.getItem(SOUND_KEY) !== "off"; } catch (e) {}
+  const soundLink = document.getElementById("sound");
+  function showSound() { soundLink.textContent = "Sound: " + (soundOn ? "on" : "off"); }
+  showSound();
+  soundLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    soundOn = !soundOn;
+    try { localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off"); } catch (err) {}
+    showSound();
+    canvas.focus();
+  });
+  let audio = null;
+  let queueEnd = 0;
+  let pending = []; // tunes asked for before the browser allowed sound (the title tune)
+  function unlockAudio() {
+    if (!audio) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audio = new AC();
+    }
+    if (audio.state === "suspended") audio.resume();
+    if (pending.length && audio.state !== "suspended") {
+      const p = pending; pending = [];
+      p.forEach(playTune);
+    }
+  }
+  function playTune(id) {
+    if (!soundOn) return;
+    if (!audio || audio.state === "suspended") { pending.push(id); return; }
+    let t = Math.max(audio.currentTime + 0.02, queueEnd);
+    let len = 0.2;
+    for (const tok of (TUNES[id] || "").split(";")) {
+      if (!tok) continue;
+      if (tok[0] === "L") { len = Number(tok.slice(1)) / 1000; continue; }
+      if (tok[0] === "R") { t += Number(tok.slice(1)) / 1000; continue; }
+      const hz = noteHz(tok);
+      if (hz) {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = "square";
+        o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.06, t + 0.01);
+        g.gain.setValueAtTime(0.06, t + len - 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+        o.connect(g).connect(audio.destination);
+        o.start(t); o.stop(t + len + 0.01);
+      }
+      t += len;
+    }
+    queueEnd = t;
+  }
+
+  // ------------------------------------------------------------------ saves
+  const bytes = (ptr, len) => new Uint8Array(memory.memory.buffer, ptr, len);
+  const text = (ptr, len) => new TextDecoder().decode(bytes(ptr, len));
+  function writeBytes(ptr, cap, s) {
+    const b = new TextEncoder().encode(s);
+    if (b.length > cap) return -1;
+    bytes(ptr, b.length).set(b);
+    return b.length;
+  }
+
+  const imports = {
+    env: {
+      present: present,
+      now_ms: () => Date.now(),
+      play_sfx: (id) => playTune(id),
+      save_get: (np, nl, ptr, cap) => {
+        try {
+          const v = localStorage.getItem(SAVE_PREFIX + text(np, nl));
+          return v === null ? -1 : writeBytes(ptr, cap, v);
+        } catch (e) { return -1; }
+      },
+      save_set: (np, nl, ptr, len) => {
+        try { localStorage.setItem(SAVE_PREFIX + text(np, nl), text(ptr, len)); return true; } catch (e) { return false; }
+      },
+      save_list: (ptr, cap) => {
+        try {
+          const names = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(SAVE_PREFIX)) names.push(k.slice(SAVE_PREFIX.length));
+          }
+          names.sort();
+          return Math.max(writeBytes(ptr, cap, names.join("\n")), 0);
+        } catch (e) { return 0; }
+      },
+    },
+  };
+
+  // ------------------------------------------------------------------ input
+  const KEYS = { ArrowUp: 1, ArrowDown: 2, ArrowLeft: 3, ArrowRight: 4, Enter: 5, Escape: 6, Backspace: 7, PageUp: 8, PageDown: 9 };
+  const field = document.getElementById("keys");
+  const send = (k) => { if (memory.exports && memory.exports.on_key) { memory.exports.on_key(k); syncFocus(); } };
+  // While the game wants a filename, the hidden field has the focus, so text that arrives without
+  // key events (soft keyboards, paste, input methods) still reaches the game through "input".
+  function syncFocus() {
+    if (wantsText()) { if (document.activeElement !== field) field.focus({ preventScroll: true }); }
+    else if (document.activeElement === field) canvas.focus({ preventScroll: true });
+  }
+
+  // Read the logical key first (remote desktops send odd codes), see vault Gotchas.
+  window.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (feedback && feedback.isOpen) return;
+    unlockAudio();
+    let k = 0;
+    if (KEYS[e.key] !== undefined) k = KEYS[e.key];
+    else if (e.key.length === 1) k = e.key.charCodeAt(0);
+    else if (e.target === field) return;
+    if (k) {
+      if (e.target === field && k >= 32) return; // printable text arrives via the input event
+      e.preventDefault();
+      send(k);
+    }
+  });
+  field.addEventListener("input", () => {
+    for (const ch of field.value) send(ch.charCodeAt(0));
+    field.value = "";
+  });
+
+  function wantsText() {
+    return memory.exports && memory.exports.wants_text && memory.exports.wants_text();
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    unlockAudio();
+    const r = canvas.getBoundingClientRect();
+    const col = Math.floor(((e.clientX - r.left) / r.width) * COLS);
+    const row = Math.floor(((e.clientY - r.top) / r.height) * ROWS);
+    if (memory.exports && memory.exports.on_tap) memory.exports.on_tap(col, row);
+    e.preventDefault();
+    syncFocus();
+  });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    send(e.deltaY < 0 ? 8 : 9);
+  }, { passive: false });
+
+  const img = new Image();
+  img.onload = () => {
+    sheets = PALETTE.map((p) => tint(img, p));
+    sheets.push(tint(img, BACKGROUND));
+    odin.runWasm("game.wasm?v=05db81886d", null, imports, memory);
+  };
+  img.src = "dbyte_1x.png?v=05db81886d";
+  canvas.focus();
+})();
+</script>
+</body>
+</html>
